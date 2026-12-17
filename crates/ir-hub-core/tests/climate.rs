@@ -1,4 +1,4 @@
-//! 温湿度の性質 C1、C2 と、出力の行の形
+//! 温湿度の性質 C1、C2
 use ir_hub_core::*;
 use proptest::prelude::*;
 
@@ -43,23 +43,4 @@ proptest! {
 fn ends_of_the_range() {
     assert_eq!(parse_measurement(frame(0, 0)), Ok(Climate { centi_celsius: -4500, centi_percent: 0 }));
     assert_eq!(parse_measurement(frame(u16::MAX, u16::MAX)), Ok(Climate { centi_celsius: 13000, centi_percent: 10000 }));
-}
-
-#[test]
-fn lines() {
-    let env = |centi_celsius, centi_percent| Line::Env(Climate { centi_celsius, centi_percent }).to_string();
-    assert_eq!(Line::Ir(&[3400, 1700, 425]).to_string(), "ir 3400 1700 425");
-    assert_eq!(Line::IrOverflow.to_string(), "ir-overflow");
-    assert_eq!(Line::from(Recording::Complete(&[425])), Line::Ir(&[425]));
-    assert_eq!(Line::from(Recording::Overflow), Line::IrOverflow);
-    assert_eq!(Line::IrLost(3).to_string(), "ir-lost 3");
-    assert_eq!(env(2345, 4807), "env 23.45 48.07");
-    assert_eq!(env(5, 10000), "env 0.05 100.00");
-    assert_eq!(env(-5, 0), "env -0.05 0.00");
-    assert_eq!(env(-1230, 900), "env -12.30 9.00");
-    assert_eq!(Line::EnvError(SensorError::Bus).to_string(), "env-error bus");
-    assert_eq!(Line::EnvError(SensorError::Crc).to_string(), "env-error crc");
-    assert_eq!(Line::Sent(531).to_string(), "sent 531");
-    assert_eq!(Line::SendError.to_string(), "send-error");
-    assert_eq!(Line::InvalidSend.to_string(), "invalid-send");
 }

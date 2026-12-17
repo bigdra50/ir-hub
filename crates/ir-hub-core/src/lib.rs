@@ -28,15 +28,32 @@
 //!   G1  segments は長さの列を 1〜MAX_SEGMENT_US の区間に分ける。同じレベルの続く区間をつなぐと元の列に戻る
 //!   G2  区間の数は、元の列の数の 2 倍以下
 //!
-//! 出力（Line）は 1 件が 1 行の ASCII。形は Line の各項目に書く
+//! 出力（Line）。形は Line の各項目に書く
+//!   O1  どの Line も、改行を含まない 1 文字以上の ASCII
+//!   O2  len は文字列のバイト数
+//!
+//! 行の列（LineQueue）
+//!   前提  push は同時に 1 つだけ呼ぶ（同じ executor のタスクからなら満たされる）
+//!   Q1  読み出すバイト列は、push が Ok を返した行に LF を付けて、順に並べたもの
+//!   Q2  行と LF が空きに入れば Ok、入らなければ Err。Err の行は 1 バイトも加わらない
+//!   Q3  clear の後に読み出すバイト列は、次に push した行の先頭から始まる
+//!
+//! ネットワークの設定（NetworkConfig::parse）
+//!   W1  WIFI_SSID=、WIFI_PASSWORD=、SERVER= の 3 行を渡すと、= の後の値がそのまま Ok になる。
+//!       順番は問わない。空の行と、# で始まる行は読み飛ばす
+//!   W2  足りない項目、重なった項目、それ以外の行、NetworkConfig に書いた範囲の外の値は Err
 #![no_std]
 
 mod climate;
+mod config;
 mod line;
+mod queue;
 mod recorder;
 mod sender;
 
 pub use climate::{parse_measurement, Climate, CrcMismatch};
-pub use line::{Line, SensorError};
+pub use config::{InvalidConfig, Key, NetworkConfig, Server};
+pub use line::{Line, Link, LinkError, SensorError};
+pub use queue::{Full, LineQueue};
 pub use recorder::{Edge, Level, Recorder, Recording, SIGNAL_END_US};
 pub use sender::{segments, InvalidSend, Segment, SendReader, MAX_SEGMENT_US, MAX_SEND_US};
