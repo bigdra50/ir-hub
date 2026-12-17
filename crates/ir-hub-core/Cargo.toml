@@ -1,0 +1,12 @@
+[package]
+name = "ir-hub-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+ir = { path = "../ir" }
+proptest.workspace = true
