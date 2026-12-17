@@ -1,4 +1,4 @@
-//! 使い方: ir-hub-server --hub-listen <IP:ポート> --api-listen <IP:ポート> --remotes <remotes.json>
+//! 使い方: ir-hub-server --hub-listen <IP:ポート> --api-listen <IP:ポート> --home <home.json>
 //! 環境変数 IR_HUB_API_TOKEN に、HTTP API のトークンを入れておく
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -10,28 +10,28 @@ use ir::nocria::Clock;
 use ir_hub_server::{api, serve_hub, Hubs, Store};
 use tokio::net::TcpListener;
 
-const USAGE: &str = "使い方: ir-hub-server --hub-listen <IP:ポート> --api-listen <IP:ポート> --remotes <remotes.json>";
+const USAGE: &str = "使い方: ir-hub-server --hub-listen <IP:ポート> --api-listen <IP:ポート> --home <home.json>";
 
 struct Args {
     hub_listen: SocketAddr,
     api_listen: SocketAddr,
-    remotes: PathBuf,
+    home: PathBuf,
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
-    let (mut hub_listen, mut api_listen, mut remotes) = (None, None, None);
+    let (mut hub_listen, mut api_listen, mut home) = (None, None, None);
     while let Some(key) = args.next() {
         let value = args.next().ok_or_else(|| format!("{key} に値が無い"))?;
         let address = || value.parse().map_err(|_| format!("{key} は IP:ポート で書く（{value}）"));
         match key.as_str() {
             "--hub-listen" => hub_listen = Some(address()?),
             "--api-listen" => api_listen = Some(address()?),
-            "--remotes" => remotes = Some(value.into()),
+            "--home" => home = Some(value.into()),
             _ => return Err(format!("知らない引数: {key}")),
         }
     }
-    let (Some(hub_listen), Some(api_listen), Some(remotes)) = (hub_listen, api_listen, remotes) else { return Err(USAGE.into()) };
-    Ok(Args { hub_listen, api_listen, remotes })
+    let (Some(hub_listen), Some(api_listen), Some(home)) = (hub_listen, api_listen, home) else { return Err(USAGE.into()) };
+    Ok(Args { hub_listen, api_listen, home })
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -44,9 +44,9 @@ async fn main() -> ExitCode {
 enum Never {}
 
 async fn run() -> Result<Never, String> {
-    let Args { hub_listen, api_listen, remotes } = parse_args(std::env::args().skip(1))?;
+    let Args { hub_listen, api_listen, home } = parse_args(std::env::args().skip(1))?;
     let token = std::env::var("IR_HUB_API_TOKEN").ok().filter(|token| !token.is_empty()).ok_or("環境変数 IR_HUB_API_TOKEN が無い")?;
-    let store = Store::open(&remotes).map_err(|e| format!("{} を読めない（{e}）", remotes.display()))?;
+    let store = Store::open(&home).map_err(|e| format!("{} を読めない（{e}）", home.display()))?;
     let hubs = Arc::new(Hubs::default());
     let hub_listener = bind(hub_listen).await?;
     let api_listener = bind(api_listen).await?;

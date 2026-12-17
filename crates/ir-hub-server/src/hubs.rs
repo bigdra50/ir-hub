@@ -289,7 +289,7 @@ impl<R: AsyncRead + Unpin> Lines<R> {
     }
 }
 
-fn unix_ms() -> u64 {
+pub(crate) fn unix_ms() -> u64 {
     // 1970 年より前の時計は 0 として扱う
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
 }

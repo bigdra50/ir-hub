@@ -30,18 +30,3 @@ pub fn any_signal() -> impl Strategy<Value = SendableSignal> {
 pub fn name(text: &str) -> Name {
     text.parse().unwrap()
 }
-
-/// 重なりが起こるように、名前の種類を少なくする
-pub fn any_name() -> impl Strategy<Value = Name> {
-    prop::sample::select(vec!["照明", "TV", "a/b", "点灯 2", "%2F"]).prop_map(name)
-}
-
-pub fn any_remotes() -> impl Strategy<Value = Remotes> {
-    prop::collection::vec((any_name(), any_name(), any_signal()), 0..12)
-        .prop_map(|puts| puts.into_iter().fold(Remotes::default(), |remotes, (remote, button, signal)| remotes.put(&remote, &button, signal)))
-}
-
-/// (リモコン、ボタン、信号) を並び順に
-pub fn flatten(remotes: &Remotes) -> Vec<(Name, Name, SendableSignal)> {
-    remotes.iter().flat_map(|remote| remote.buttons().iter().map(|button| (remote.name().clone(), button.name().clone(), button.signal().clone()))).collect()
-}

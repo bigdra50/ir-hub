@@ -32,9 +32,12 @@ impl SendableSignal {
     }
 
     pub fn is_same(&self, other: &SendableSignal) -> bool {
-        let close = |(&a, &b): (&u16, &u16)| a.abs_diff(b) <= SAME_US.max(a.max(b) / 10);
-        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(close)
+        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(|(&a, &b)| is_close(a, b))
     }
+}
+
+fn is_close(a: u16, b: u16) -> bool {
+    a.abs_diff(b) <= SAME_US.max(a.max(b) / 10)
 }
 
 impl TryFrom<Vec<u16>> for SendableSignal {
@@ -66,3 +69,6 @@ impl fmt::Display for NotSendable {
         write!(f, "信号は、1〜{MAX_SEND_US} µs の長さが {MAX_DURATIONS} 個以下の奇数個")
     }
 }
+
+#[cfg(kani)]
+mod proofs;

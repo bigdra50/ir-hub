@@ -1,4 +1,4 @@
-//! 性質 S1〜S3、E1、E2、L1〜L3、R1〜R4
+//! 性質 S1〜S3、E1、E2、L1〜L3 と、名前の規則。S3 の長さの比べ方は src/signal/proofs.rs で証明する
 mod common;
 
 use common::*;
@@ -18,25 +18,6 @@ proptest! {
         let mut reader = SendReader::<MAX_DURATIONS>::new();
         let read: Vec<_> = signal.send_line().bytes().filter_map(|byte| reader.push(byte).map(|r| r.map(<[u16]>::to_vec))).collect();
         prop_assert_eq!(read, vec![Ok(signal.durations_us().to_vec())]);
-    }
-
-    #[test]
-    fn s3_small_errors_are_the_same(a in any_signal(), errors in prop::collection::vec(-200i32..=200, 80)) {
-        prop_assert!(a.is_same(&a));
-        let near: Vec<u16> = a.durations_us().iter().zip(errors).map(|(&us, e)| (i32::from(us) + e).clamp(1, MAX_SEND_US.into()) as u16).collect();
-        let near = SendableSignal::try_from(near).unwrap();
-        prop_assert!(a.is_same(&near) && near.is_same(&a));
-    }
-
-    #[test]
-    fn s3_one_different_bit_is_not_the_same(a in any_signal(), at in any::<prop::sample::Index>(), us in 250..=MAX_SEND_US / 2) {
-        let mut a = a.durations_us().to_vec();
-        let at = at.index(a.len());
-        // 1 のスペースは 0 のスペースの 2 倍以上ある
-        a[at] = us;
-        let mut b = a.clone();
-        b[at] *= 2;
-        prop_assert!(!signal(&a).is_same(&signal(&b)) && !signal(&b).is_same(&signal(&a)));
     }
 
     #[test]
@@ -82,56 +63,6 @@ proptest! {
         let actual: Vec<_> = sut.after(after).map(|r| (r.id, r.signal.clone())).collect();
         prop_assert_eq!(actual, expected);
     }
-
-    #[test]
-    fn r1_names_are_unique(remotes in any_remotes()) {
-        let remote_names: Vec<_> = remotes.iter().map(Remote::name).collect();
-        prop_assert!(all_different(&remote_names));
-        for remote in remotes.iter() {
-            let button_names: Vec<_> = remote.buttons().iter().map(Button::name).collect();
-            prop_assert!(!button_names.is_empty() && all_different(&button_names));
-        }
-    }
-
-    #[test]
-    fn r2_put(remotes in any_remotes(), remote in any_name(), button in any_name(), signal in any_signal()) {
-        let after = remotes.put(&remote, &button, signal.clone());
-        prop_assert_eq!(after.get(&remote, &button), Some(&signal));
-        prop_assert_eq!(without(&after, &remote, &button), without(&remotes, &remote, &button));
-        let position = |remotes: &Remotes| flatten(remotes).iter().position(|(r, b, _)| r == &remote && b == &button);
-        match position(&remotes) {
-            Some(before) => prop_assert_eq!(position(&after), Some(before)),
-            None => prop_assert_eq!(after.iter().find(|r| r.name() == &remote).unwrap().buttons().last().unwrap().name(), &button),
-        }
-        if !remotes.iter().any(|r| r.name() == &remote) {
-            prop_assert_eq!(after.iter().last().unwrap().name(), &remote);
-        }
-    }
-
-    #[test]
-    fn r3_remove(remotes in any_remotes(), remote in any_name(), button in any_name()) {
-        match remotes.remove(&remote, &button) {
-            None => prop_assert_eq!(remotes.get(&remote, &button), None),
-            Some(after) => {
-                prop_assert!(remotes.get(&remote, &button).is_some());
-                prop_assert_eq!(flatten(&after), without(&remotes, &remote, &button));
-                prop_assert!(after.iter().all(|remote| !remote.buttons().is_empty()));
-            }
-        }
-    }
-
-    #[test]
-    fn r4_json(remotes in any_remotes()) {
-        prop_assert_eq!(Remotes::from_json(&remotes.to_json()).unwrap(), remotes);
-    }
-}
-
-fn all_different(names: &[&Name]) -> bool {
-    names.iter().enumerate().all(|(i, name)| !names[..i].contains(name))
-}
-
-fn without(remotes: &Remotes, remote: &Name, button: &Name) -> Vec<(Name, Name, SendableSignal)> {
-    flatten(remotes).into_iter().filter(|(r, b, _)| !(r == remote && b == button)).collect()
 }
 
 #[test]
@@ -155,59 +86,23 @@ fn s1_number_of_durations() {
 }
 
 #[test]
+fn s3_is_same() {
+    let sut = signal(&[3285, 1597, 437, 410, 437]);
+    for same in [[3285, 1597, 437, 410, 437], [3613, 1397, 637, 210, 237]] {
+        assert!(sut.is_same(&signal(&same)) && signal(&same).is_same(&sut), "{same:?}");
+    }
+    // 4 番目は、0 のスペースと 1 のスペースの違い
+    for different in [&[3285, 1597, 437, 1200, 437][..], &[3651, 1597, 437, 410, 437], &[3285, 1597, 437]] {
+        assert!(!sut.is_same(&signal(different)) && !signal(different).is_same(&sut), "{different:?}");
+    }
+}
+
+#[test]
 fn names() {
     for text in ["点灯", "a/b", "点灯 2", &"あ".repeat(MAX_NAME_CHARS)] {
         assert_eq!(text.parse::<Name>().unwrap().as_str(), text);
     }
-    for text in ["", " a", "a ", "a\nb", ".", "..", &"あ".repeat(MAX_NAME_CHARS + 1)] {
+    for text in ["", " a", "a ", "a\nb", &"あ".repeat(MAX_NAME_CHARS + 1)] {
         assert!(text.parse::<Name>().is_err(), "{text:?}");
     }
-}
-
-#[test]
-fn r4_rejects_invalid_json() {
-    let button = |name: &str, us: &str| format!(r#"{{"name":"{name}","durations_us":[{us}]}}"#);
-    let remote = |name: &str, buttons: &str| format!(r#"{{"name":"{name}","buttons":[{buttons}]}}"#);
-    let file = |remotes: &str| format!(r#"{{"remotes":[{remotes}]}}"#);
-    let on = button("on", "400");
-    assert!(Remotes::from_json(&file(&remote("tv", &on))).is_ok());
-    for invalid in [
-        "",
-        "{}",
-        &file(&remote("tv", "")),
-        &file(&remote("tv", &format!("{on},{on}"))),
-        &file(&format!("{0},{0}", remote("tv", &on))),
-        &file(&remote("", &on)),
-        &file(&remote("tv", &button("on", "400,400"))),
-        &file(&remote("tv", &button("on", "0"))),
-        &file(&remote("tv", &button("on", "65535"))),
-    ] {
-        assert!(Remotes::from_json(invalid).is_err(), "{invalid}");
-    }
-}
-
-#[test]
-fn store_keeps_the_remotes_in_a_file() {
-    let dir = std::env::temp_dir().join(format!("ir-hub-server-store-{}", std::process::id()));
-    let path = dir.join("remotes.json");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-
-    let mut sut = Store::open(&path).unwrap();
-    assert_eq!(sut.remotes(), &Remotes::default());
-    let remotes = Remotes::default().put(&name("照明"), &name("点灯"), signal(&[400, 1200, 400]));
-    sut.save(Remotes::default()).unwrap();
-    sut.save(remotes.clone()).unwrap();
-    assert_eq!(Store::open(&path).unwrap().remotes(), &remotes);
-
-    // A2
-    std::fs::remove_dir_all(&dir).unwrap();
-    assert!(sut.save(Remotes::default()).is_err());
-    assert_eq!(sut.remotes(), &remotes);
-
-    // 壊れたファイルを空の登録として扱うと、次の保存で消してしまう
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(&path, "{").unwrap();
-    assert!(Store::open(&path).is_err());
-    std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -3,7 +3,7 @@
 Seeed Studio XIAO ESP32C3 で作る、赤外線リモコンのハブ。
 リモコンの信号を受け取って記録し、同じ信号を送る。
 温湿度も測る。
-Wi-Fi でサーバーにつなぐと、信号をボタンとして登録し、HTTP で送れる。
+Wi-Fi でサーバーにつなぐと、部屋ごとにリモコンとエアコンを登録し、HTTP で操作できる。
 
 ## Hardware
 
@@ -67,14 +67,14 @@ Wi-Fi のパスワードは、ビルドしたファームウェアの中に入�
 ```
 cargo build --release -p ir-hub-server
 export IR_HUB_API_TOKEN=$(openssl rand -hex 32)
-target/release/ir-hub-server --hub-listen 0.0.0.0:8792 --api-listen 127.0.0.1:8793 --remotes remotes.json
+target/release/ir-hub-server --hub-listen 0.0.0.0:8792 --api-listen 127.0.0.1:8793 --home home.json
 ```
 
 | 項目 | 値 |
 | --- | --- |
 | `--hub-listen` | ハブの接続を待つアドレス。ポートは `config.env` の `SERVER` に合わせる |
 | `--api-listen` | HTTP API のアドレス |
-| `--remotes` | 登録した信号を入れるファイル。無ければ作る |
+| `--home` | 部屋、機器、信号を入れるファイル。無ければ作る |
 | `IR_HUB_API_TOKEN` | HTTP API のトークン |
 
 ハブとの通信も HTTP API も暗号化しない。
@@ -82,19 +82,31 @@ target/release/ir-hub-server --hub-listen 0.0.0.0:8792 --api-listen 127.0.0.1:87
 
 ## Usage
 
+部屋を作ってハブを割り当て、部屋の中に機器を加える。
+
 ```
 api() { curl -sS -H "Authorization: Bearer $IR_HUB_API_TOKEN" "$@"; }
+url=http://127.0.0.1:8793
 
-# リモコンのボタンを、ハブの受信モジュールへ向けて押す
-api 'http://127.0.0.1:8793/received?wait=30'
+# つながっているハブを調べ、部屋を作る
+api $url/home
+# {"hubs":[{"id":"020000abcdef","connected":true,"climate":{…},"rssi":-52}],"rooms":[]}
+api $url/rooms -d '{"name": "寝室", "hub": "020000abcdef"}'
+# {"id":1}
+
+# 照明を加え、ハブの受信モジュールへ向けてリモコンのボタンを押し、受けた信号を登録する
+api $url/rooms/1/devices -d '{"type": "remote", "appliance": "light", "name": "照明"}'
+# {"id":2}
+api "$url/received?wait=30"
 # {"received":[{"count":67,"hub":"020000abcdef","id":1797523304063,"same_as":[]}]}
+api $url/devices/2/buttons -d '{"label": {"function": "on"}, "signal": {"received": 1797523304063}}'
+# {"id":3}
+api -X POST $url/devices/2/buttons/3/press
 
-# 受けた信号を、リモコン light のボタン on として登録する
-api -X PUT -d '{"received": 1797523304063}' http://127.0.0.1:8793/remotes/light/buttons/on
-
-# 送る
-api -d '{"signal": {"button": {"remote": "light", "button": "on"}}}' http://127.0.0.1:8793/send
-api -d '{"signal": {"nocria": "heat 21.5 auto"}}' http://127.0.0.1:8793/send
+# エアコンを加え、設定を送る
+api $url/rooms/1/devices -d '{"type": "aircon", "name": "エアコン", "model": "fujitsu-ar-rld1j"}'
+# {"id":4}
+api -X PUT $url/devices/4/setting -d '{"power": "on", "mode": "heat", "temperature": 21.5, "fan": "auto"}'
 ```
 
 同じボタンをもう一度押し、`same_as` に 1 回目の `id` が入れば、ノイズの無い信号を受けている。
@@ -107,37 +119,86 @@ api -d '{"signal": {"nocria": "heat 21.5 auto"}}' http://127.0.0.1:8793/send
 | メソッドとパス | 内容 |
 | --- | --- |
 | `GET /healthz` | 動いていれば 200 |
-| `GET /hubs` | つながっているハブ。温度（℃）、湿度（%）、Wi-Fi の受信の強さ（dBm） |
+| `GET /home` | 部屋、機器、ボタンと、ハブの状態 |
+| `POST /rooms`、`PUT /rooms/{room}` | 部屋を作る、変える。`{"name", "hub"}`。ハブが無ければ `"hub": null` |
+| `DELETE /rooms/{room}` | 部屋を消す。機器が残っていれば 409 |
+| `POST /rooms/{room}/devices` | 機器を加える。`{"type": "remote", "appliance", "name"}` か `{"type": "aircon", "name", "model"}` |
+| `PUT /devices/{device}` | 名前、部屋、お気に入りを変える。`{"name", "room", "favorite"}` |
+| `DELETE /devices/{device}` | 機器を、登録したボタンとともに消す |
+| `PUT /devices/{device}/setting` | [エアコンの設定](#air-conditioners)を送る |
+| `POST /devices/{device}/buttons` | [リモコン](#remotes)にボタンを登録する。`{"label", "signal"}` |
+| `GET /devices/{device}/buttons/{button}` | ボタンの働きと信号。`{"label", "durations_us"}` |
+| `PUT /devices/{device}/buttons/{button}` | `{"label", "signal"}`。`signal` を省くと、`label` だけを変える |
+| `DELETE /devices/{device}/buttons/{button}` | ボタンを消す |
+| `POST /devices/{device}/buttons/{button}/press` | ボタンの信号を送る |
 | `GET /received?after=0&wait=0` | 受けた信号のうち、`id` が `after` より大きいもの。無ければ `wait` 秒（30 まで）待つ |
-| `GET /remotes` | 登録したリモコンとボタンの名前 |
-| `GET /remotes/{remote}/buttons/{button}` | 登録した信号。`{"durations_us": [3285, 1597, 437]}` |
-| `PUT /remotes/{remote}/buttons/{button}` | 登録する。本文は `{"received": id}` か `{"durations_us": […]}` |
-| `DELETE /remotes/{remote}/buttons/{button}` | 登録を消す |
-| `POST /send` | 信号を送り、送り終えるまで待つ |
+| `GET /catalog` | リモコンの種類と働き、対応するエアコンの機種と選べる設定 |
+| `POST /hubs/{hub}/send` | 登録せずに信号を送る。`{"durations_us": […]}` |
 
-- `id` と `at` は UNIX 時刻のミリ秒
+- 作ったときの応答は 201 と `{"id": 1}`。番号は、消しても使い回さない
+- `signal` は `{"received": id}` か `{"durations_us": [3285, 1597, 437]}`
+- 名前は 40 文字まで。部屋どうし、同じ部屋の機器どうしで重ならない
+- ハブは、1 つの部屋にだけ割り当てる
+- 信号は、機器のある部屋のハブから送る。応答は、送り終えてから返す
+- `at` は UNIX 時刻のミリ秒
 - `/received` に残るのは、新しいほうから 50 件。サーバーを止めると消える
 - 11 個より短い信号と、ハブが自分で送った信号は、`/received` に出ない
-- 名前は 40 文字まで
-
-`POST /send` の本文は `{"hub": "020000abcdef", "signal": …}`。
-つながっているハブが 1 つなら `hub` を省ける。
-
-| `signal` | 送る信号 |
-| --- | --- |
-| `{"button": {"remote": "light", "button": "on"}}` | 登録したボタン |
-| `{"nocria": "heat 21.5 auto"}` | [エアコンの命令](#air-conditioners)。時刻を除いて書く |
-| `{"durations_us": [3285, 1597, 437]}` | マークとスペースの長さ |
 
 | 状態コード | 意味 |
 | --- | --- |
-| 204 | 送り終えた |
-| 404 | 登録されていない |
-| 409 | ハブが 2 つ以上つながっているのに、`hub` が無い |
-| 422 | 本文を読めない |
+| 404 | 部屋、機器、ボタン、受けた信号が無い |
+| 409 | 名前、`label`、ハブのどれかが使われている、部屋にハブを割り当てていない、機器の種類が違う |
+| 422 | 本文を読めない、その種類に無い働き、その機種で送れない設定 |
 | 502 | ハブが送れなかったか、途中で切れた |
 | 503 | ハブがつながっていないか、待っている送信が多すぎる |
 | 504 | ハブから返事が無い |
+
+### Remotes
+
+リモコンのボタンは、受けた信号を登録して使う。
+ボタンの `label` は、種類ごとに決まった働き `{"function": "on"}` か、自由な名前 `{"name": "おやすみ"}`。
+
+| `appliance` | 機器 | 働き |
+| --- | --- | --- |
+| `light` | 照明 | `on` `off` `power` `full` `night` `brighter` `dimmer` `cooler` `warmer` |
+| `tv` | テレビ | `power` `volume-up` `volume-down` `mute` `channel-up` `channel-down` `input` `digit1`〜`digit12` `up` `down` `left` `right` `ok` `back` `home` `menu` |
+| `aircon` | エアコン | `on` `off` `power` `temperature-up` `temperature-down` `heat` `cool` `dry` |
+| `fan` | 扇風機 | `on` `off` `power` `speed-up` `speed-down` `swing` `timer` |
+| `audio` | オーディオ | `power` `volume-up` `volume-down` `mute` `play` `pause` `stop` `previous` `next` `rewind` `fast-forward` `input` |
+| `other` | そのほか | `on` `off` `power` |
+
+- `power` は、押すたびに入と切が替わるボタン
+- 同じ機器のボタンどうしで、`label` は重ならない
+- `/home` のリモコンの `last` は、最後に送ったボタンと時刻。付属のリモコンでの操作は反映されない
+
+### Air conditioners
+
+対応する機種は、信号を記録しなくても設定を送れる。
+ほかの機種は、`appliance` が `aircon` のリモコンとして登録する。
+
+| `model` | 機種 | モジュール |
+| --- | --- | --- |
+| `fujitsu-ar-rld1j` | 富士通ゼネラル nocria（リモコン AR-RLD1J） | [`ir::nocria`](crates/ir/src/nocria.rs) |
+
+設定は `{"power": "off"}` か、次の項目を持つ `{"power": "on", …}`。
+
+| 項目 | 値 |
+| --- | --- |
+| `mode` | `heat`、`cool`、`dry`、`dry-mild`（ひかえめ除湿）、`auto`、`fan` |
+| `temperature` | ℃。`kind` が `offset` の運転では、エアコンが決める温度からのずらし |
+| `fan` | `auto` か、弱い順に `1`、`2`… |
+
+選べる運転、温度、風量は機種ごとに違い、`/catalog` の `aircon_models` が返す。
+
+```
+{"id": "fujitsu-ar-rld1j", "name": "…", "modes": [
+  {"mode": "heat", "temperature": {"kind": "setpoint", "min": 16, "max": 30, "step": 0.5, "initial": 22}, "fans": ["auto", "1", "2", "3", "4"]},
+  {"mode": "dry", "temperature": {"kind": "setpoint", "min": 18, "max": 30, "step": 0.5, "initial": 26}, "fans": []},
+  {"mode": "fan", "temperature": null, "fans": ["auto", "1", "2", "3", "4"]}, …]}
+```
+
+- `temperature` が `null` の運転と、`fans` が空の運転では、その項目を書かない
+- `/home` のエアコンの `last` は最後に送った設定、`runs` は運転ごとに最後に送った設定（新しい順）。付属のリモコンでの操作は反映されない
 
 ### Hub protocol
 
@@ -198,13 +259,9 @@ cargo run -p ir-hub-core --example decode < 記録したファイル
 
 信号ごとに、推定したタイミングと、フレームの中身を 16 進で出す。
 
-### Air conditioners
+### Encoding
 
-対応する機種は、信号を記録しなくても組み立てられる。
-
-| 機種 | リモコン | モジュール |
-| --- | --- | --- |
-| 富士通ゼネラル nocria | AR-RLD1J | [`ir::nocria`](crates/ir/src/nocria.rs) |
+エアコンの命令から信号を作る。
 
 ```
 $ cargo run -p ir-hub-core --example nocria -- heat 21.5 auto 23:17
@@ -223,6 +280,28 @@ send 3264 1632 408 408 …
 - 温度は 0.5 ℃ 刻み
 - 風量は `auto` か、弱い順に `1`〜`4`
 - 最後の時刻は、信号に入れる現在の時刻
+
+## Development
+
+```
+cargo test --workspace
+```
+
+純粋関数と、信号の記録と送信の状態機械は、[Kani](https://model-checking.github.io/kani/) で証明する。
+Kani は Linux と macOS で動く。
+
+```
+cargo kani
+```
+
+サーバーとハブの接続の手順は、[TLA+](https://github.com/tlaplus/tlaplus) の TLC で全状態を調べる。
+
+```
+cd specs
+java -cp tla2tools.jar tlc2.TLC HubSession
+```
+
+性質の一覧は、各クレートの `lib.rs` と [`nocria.rs`](crates/ir/src/nocria.rs) の先頭にある。
 
 ## License
 
