@@ -31,9 +31,6 @@ use transmitter::{SharedTransmitter, Transmitter};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-/// 知られている最長のエアコンの信号は約 850（日立の 424 ビット）。2 回続けて送られても収まる大きさにする
-const MAX_DURATIONS: usize = 2047;
-
 /// config.env が無ければ None
 const NETWORK: Option<NetworkConfig<'static>> = include!(concat!(env!("OUT_DIR"), "/network.rs"));
 

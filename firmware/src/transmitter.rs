@@ -9,9 +9,9 @@ use esp_hal::{
     Async,
 };
 use heapless::Vec;
-use ir_hub_core::{segments, InvalidSend, Level, Line, Segment, SendReader, SIGNAL_END_US};
+use ir_hub_core::{segments, InvalidSend, Level, Line, Segment, SendReader, MAX_DURATIONS, SIGNAL_END_US};
 
-use crate::{output::Queue, MAX_DURATIONS};
+use crate::output::Queue;
 
 /// 1 つの信号の RMT の符号の数の上限。segments は長さの数の 2 倍以下の区間を返し、符号は 2 区間ずつを持つ
 const MAX_CODES: usize = MAX_DURATIONS;

@@ -5,12 +5,11 @@ use esp_hal::{
     usb::usb_serial_jtag::{TxError, UsbSerialJtagRx, UsbSerialJtagTx},
     Async,
 };
-use ir_hub_core::SendReader;
+use ir_hub_core::{SendReader, MAX_DURATIONS};
 
 use crate::{
     output,
     transmitter::{serve, SharedTransmitter},
-    MAX_DURATIONS,
 };
 
 /// PC が読んでいれば 64 バイトは 1 ms ほどで届く。これを超えたら、読んでいないとみなす

@@ -21,6 +21,7 @@
 //!   N4  signal を infer_timing と decode で読むと、元のバイト列に戻る
 //!   N5  Command の Display の文字列を FromStr で読むと、元の Command に戻る
 //!   N6  FromStr が読める文字列は、その Command の Display の文字列だけ
+//!   N7  Run の文字列は、Operation の文字列、空白、時計。Operation も N5 と N6 を満たす
 //!
 //! 命令の文字列（風量は auto か 1〜4、時計は 24 時間の 2 桁ずつ）
 //!   `cool 26.0 auto 05:06`、`heat 21.5 4 23:17`、`fan 1 00:00`、`stop`
@@ -227,7 +228,7 @@ impl Frame {
     }
 }
 
-/// 命令の文字列として読めない
+/// 命令か運転の文字列として読めない
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidCommand;
 
@@ -235,24 +236,38 @@ impl FromStr for Command {
     type Err = InvalidCommand;
 
     fn from_str(text: &str) -> Result<Command, InvalidCommand> {
-        parse(text).ok_or(InvalidCommand)
+        if text == "stop" {
+            return Ok(Command::Stop);
+        }
+        let (operation, clock) = text.rsplit_once(' ').ok_or(InvalidCommand)?;
+        Ok(Command::Run(Run { operation: operation.parse()?, clock: parse_clock(clock).ok_or(InvalidCommand)? }))
     }
 }
 
-fn parse(text: &str) -> Option<Command> {
+impl FromStr for Operation {
+    type Err = InvalidCommand;
+
+    fn from_str(text: &str) -> Result<Operation, InvalidCommand> {
+        parse_operation(text).ok_or(InvalidCommand)
+    }
+}
+
+fn parse_operation(text: &str) -> Option<Operation> {
     let words: Vec<&str> = text.split(' ').collect();
-    let (operation, clock) = match words[..] {
-        ["stop"] => return Some(Command::Stop),
-        ["cool", temperature, fan, clock] => (Operation::Cool(parse_temperature(temperature)?, parse_fan(fan)?), clock),
-        ["heat", temperature, fan, clock] => (Operation::Heat(parse_temperature(temperature)?, parse_fan(fan)?), clock),
-        ["auto", offset, fan, clock] => (Operation::Auto(parse_offset(offset)?, parse_fan(fan)?), clock),
-        ["fan", fan, clock] => (Operation::Fan(parse_fan(fan)?), clock),
-        ["dry", temperature, clock] => (Operation::Dry(Dry::Normal, parse_temperature(temperature)?), clock),
-        ["dry-mild", temperature, clock] => (Operation::Dry(Dry::Mild, parse_temperature(temperature)?), clock),
+    Some(match words[..] {
+        ["cool", temperature, fan] => Operation::Cool(parse_temperature(temperature)?, parse_fan(fan)?),
+        ["heat", temperature, fan] => Operation::Heat(parse_temperature(temperature)?, parse_fan(fan)?),
+        ["auto", offset, fan] => Operation::Auto(parse_offset(offset)?, parse_fan(fan)?),
+        ["fan", fan] => Operation::Fan(parse_fan(fan)?),
+        ["dry", temperature] => Operation::Dry(Dry::Normal, parse_temperature(temperature)?),
+        ["dry-mild", temperature] => Operation::Dry(Dry::Mild, parse_temperature(temperature)?),
         _ => return None,
-    };
-    let (hour, minute) = clock.split_once(':')?;
-    Some(Command::Run(Run { operation, clock: Clock::new(two_digits(hour)?, two_digits(minute)?)? }))
+    })
+}
+
+fn parse_clock(text: &str) -> Option<Clock> {
+    let (hour, minute) = text.split_once(':')?;
+    Clock::new(two_digits(hour)?, two_digits(minute)?)
 }
 
 fn parse_offset(text: &str) -> Option<AutoOffset> {
@@ -291,18 +306,23 @@ fn two_digits(text: &str) -> Option<u8> {
 
 impl fmt::Display for Command {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Command::Run(Run { operation, clock }) = self else {
-            return write!(f, "stop");
-        };
-        match operation {
+        match self {
+            Command::Run(Run { operation, clock }) => write!(f, "{operation} {:02}:{:02}", clock.hour, clock.minute),
+            Command::Stop => write!(f, "stop"),
+        }
+    }
+}
+
+impl fmt::Display for Operation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
             Operation::Cool(temperature, fan) => write!(f, "cool {temperature} {fan}"),
             Operation::Heat(temperature, fan) => write!(f, "heat {temperature} {fan}"),
             Operation::Auto(offset, fan) => write!(f, "auto {offset} {fan}"),
             Operation::Fan(fan) => write!(f, "fan {fan}"),
             Operation::Dry(Dry::Normal, temperature) => write!(f, "dry {temperature}"),
             Operation::Dry(Dry::Mild, temperature) => write!(f, "dry-mild {temperature}"),
-        }?;
-        write!(f, " {:02}:{:02}", clock.hour, clock.minute)
+        }
     }
 }
 

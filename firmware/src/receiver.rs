@@ -13,9 +13,9 @@ use esp_hal::{
     time::Instant,
 };
 use heapless::Deque;
-use ir_hub_core::{Edge, Level, Line, Recorder};
+use ir_hub_core::{Edge, Level, Line, Recorder, MAX_DURATIONS};
 
-use crate::{output::broadcast, MAX_DURATIONS};
+use crate::output::broadcast;
 
 /// 割り込みから record へ渡す変化の数の上限。
 /// 変化は 1 ms に 2 回ほどなので、ほかのタスクが record を数百 ms 待たせても収まる

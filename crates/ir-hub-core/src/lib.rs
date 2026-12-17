@@ -56,4 +56,4 @@ pub use config::{InvalidConfig, Key, NetworkConfig, Server};
 pub use line::{Line, Link, LinkError, SensorError};
 pub use queue::{Full, LineQueue};
 pub use recorder::{Edge, Level, Recorder, Recording, SIGNAL_END_US};
-pub use sender::{segments, InvalidSend, Segment, SendReader, MAX_SEGMENT_US, MAX_SEND_US};
+pub use sender::{segments, InvalidSend, Segment, SendReader, MAX_DURATIONS, MAX_SEGMENT_US, MAX_SEND_US};

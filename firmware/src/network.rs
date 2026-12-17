@@ -14,13 +14,12 @@ use esp_hal::{peripherals::WIFI, rng::Rng};
 use esp_radio::wifi::{
     sta::StationConfig, AuthenticationMethodConfig, Config, ConnectionError, ControllerConfig, DisconnectReason, Interface, WifiController,
 };
-use ir_hub_core::{Line, Link, LinkError, NetworkConfig, SendReader, Server};
+use ir_hub_core::{Line, Link, LinkError, NetworkConfig, SendReader, Server, MAX_DURATIONS};
 use static_cell::StaticCell;
 
 use crate::{
     output::{self, broadcast},
     transmitter::{serve, SharedTransmitter},
-    MAX_DURATIONS,
 };
 
 const RETRY_INTERVAL: Duration = Duration::from_secs(5);

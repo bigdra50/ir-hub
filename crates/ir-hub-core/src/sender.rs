@@ -6,6 +6,10 @@ pub const MAX_SEGMENT_US: u16 = 0x7FFF;
 /// 送れるマークとスペースの長さの上限（µs）。記録した信号のスペース（SIGNAL_END_US 未満）が収まる
 pub const MAX_SEND_US: u16 = 2 * MAX_SEGMENT_US;
 
+/// 記録と送信の、マークとスペースの数の上限。
+/// 知られている最長のエアコンの信号は約 850（日立の 424 ビット）。2 回続けて送られても収まる大きさにする
+pub const MAX_DURATIONS: usize = 2047;
+
 const PREFIX: &[u8] = b"send ";
 
 /// `send` の行として読めない
