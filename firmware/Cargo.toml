@@ -8,19 +8,34 @@ publish = false
 
 [dependencies]
 critical-section = "1.2"
-esp-backtrace = { version = "0.21", features = ["esp32c3", "panic-handler", "println"] }
+embassy-executor = "0.10"
+embassy-futures = "0.1"
+embassy-net = { version = "0.9", features = ["dhcpv4", "mdns", "medium-ethernet", "proto-ipv4", "tcp"] }
+embassy-sync = "0.9"
+embassy-time = "0.5"
+esp-alloc = { version = "0.12", features = ["esp32c3"] }
+esp-backtrace = { version = "0.21", features = ["custom-halt", "esp32c3", "panic-handler", "println"] }
 esp-bootloader-esp-idf = { version = "0.7", features = ["esp32c3"] }
 esp-hal = { version = "1.3", features = ["esp32c3", "unstable"] }
 # esp-backtrace の println の出力先を選ぶ
 esp-println = { version = "0.19", default-features = false, features = ["esp32c3", "critical-section", "jtag-serial"] }
+esp-radio = { version = "=1.0.0-rc.0", features = ["esp32c3", "unstable", "wifi"] }
+esp-rtos = { version = "0.5", features = ["embassy", "esp-alloc", "esp-radio", "esp32c3"] }
 heapless = "0.9"
 ir-hub-core = { path = "../crates/ir-hub-core" }
+static_cell = "2"
 
+[build-dependencies]
+# embassy-sync が使う排他の仕組みを、ビルドする PC でも選ぶ
+critical-section = { version = "1.2", features = ["std"] }
+ir-hub-core = { path = "../crates/ir-hub-core" }
+
+# esp-radio は opt-level 2 か 3 でないと正しく動かない
 [profile.dev]
-opt-level = "s"
+opt-level = 3
 
 [profile.release]
 codegen-units = 1
 debug = 2
 lto = "fat"
-opt-level = "s"
+opt-level = 3

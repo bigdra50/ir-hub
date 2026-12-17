@@ -39,14 +39,35 @@ Seeed Studio XIAO ESP32C3 で作る、赤外線リモコンのハブ。
 ```
 cargo install espflash --locked
 cd firmware
+```
+
+Wi-Fi で使うときは、XIAO に付属のアンテナを付ける。
+`config.env.example` を `config.env` という名前でコピーし、値を書き換える。
+`config.env` が無ければ、USB だけで動くハブになる。
+`.local` の名前は、大文字と小文字もサーバーのホスト名と同じに書く。
+
+| 項目 | 値 |
+| --- | --- |
+| `WIFI_SSID` | 2.4 GHz の Wi-Fi の名前 |
+| `WIFI_PASSWORD` | WPA2 のパスワード |
+| `SERVER` | つなぎに行くサーバーの、名前か IPv4 アドレスと、ポート。`server.local:8792` のように書く |
+
+```
 cargo run --release
 ```
 
 XIAO への書き込みが終わると、そのままハブの出力を表示する。
+Wi-Fi のパスワードは、ビルドしたファームウェアの中に入る。
 
 ## Usage
 
-ハブは USB のシリアルで、1 件を 1 行の ASCII としてやり取りする。
+ハブは USB のシリアルとサーバーへの TCP の接続で、1 件を 1 行の ASCII としてやり取りする。
+
+### Server
+
+- ハブが `SERVER` へ TCP でつなぎ、切れたら 5 秒後につなぎ直す
+- つながると、ハブは最初に `hub` の行を送る
+- 通信は暗号化も認証もしないので、信頼できる LAN の中で使う
 
 ### Output
 
@@ -57,6 +78,23 @@ XIAO への書き込みが終わると、そのままハブの出力を表示す
 | `ir-lost 12` | 取りこぼした変化の数 |
 | `env 24.31 48.07` | 温度（℃）と湿度（%）。10 秒ごと |
 | `env-error bus`、`env-error crc` | 温湿度を測れなかった |
+| `hub 020000abcdef` | ハブの MAC アドレス。サーバーだけに出す |
+| `link down`、`link wifi`、`link server` | 接続の状態。Wi-Fi が無い、Wi-Fi まで、サーバーまで |
+| `link-error ap-not-found` | Wi-Fi のアクセスポイントが見つからない |
+| `link-error auth` | Wi-Fi の認証の失敗。パスワードの違いなど |
+| `link-error wifi` | そのほかの Wi-Fi の失敗 |
+| `link-error dhcp` | IP アドレスを得られない |
+| `link-error server-not-found` | サーバーの名前から IP アドレスを得られない |
+| `link-error server` | サーバーにつなげない |
+| `rssi -52` | Wi-Fi の受信の強さ（dBm）。60 秒ごと |
+
+USB で PC が読んでいない間の行は捨てる。
+途中で捨てた行は `!` で終わる。
+
+`send` の行には、次のどれか 1 行を、送ってきた側だけに返す。
+
+| 行 | 意味 |
+| --- | --- |
 | `sent 531` | 送り終えた信号のマークとスペースの数 |
 | `send-error` | 送信が途中で切れた |
 | `invalid-send` | 受け取った行を信号として読めない |
@@ -71,6 +109,7 @@ send 3285 1597 437 …
 
 - 長さは 1〜65534 µs の整数で、個数は 2047 以下の奇数
 - 搬送波は 38 kHz
+- 続けて送ると、信号の間は 50 ms 以上あく
 
 記録した `ir` の行の先頭を `send` に変えると、同じ信号を送れる。
 
