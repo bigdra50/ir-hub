@@ -3,6 +3,7 @@
 Seeed Studio XIAO ESP32C3 で作る、赤外線リモコンのハブ。
 リモコンの信号を受け取って記録し、同じ信号を送る。
 温湿度も測る。
+Wi-Fi でサーバーにつなぐと、信号をボタンとして登録し、HTTP で送れる。
 
 ## Hardware
 
@@ -34,6 +35,8 @@ Seeed Studio XIAO ESP32C3 で作る、赤外線リモコンのハブ。
 
 ## Installation
 
+### Firmware
+
 [rustup](https://rustup.rs/) と [espflash](https://github.com/esp-rs/espflash) を使う。
 
 ```
@@ -59,15 +62,89 @@ cargo run --release
 XIAO への書き込みが終わると、そのままハブの出力を表示する。
 Wi-Fi のパスワードは、ビルドしたファームウェアの中に入る。
 
+### Server
+
+```
+cargo build --release -p ir-hub-server
+export IR_HUB_API_TOKEN=$(openssl rand -hex 32)
+target/release/ir-hub-server --hub-listen 0.0.0.0:8792 --api-listen 127.0.0.1:8793 --remotes remotes.json
+```
+
+| 項目 | 値 |
+| --- | --- |
+| `--hub-listen` | ハブの接続を待つアドレス。ポートは `config.env` の `SERVER` に合わせる |
+| `--api-listen` | HTTP API のアドレス |
+| `--remotes` | 登録した信号を入れるファイル。無ければ作る |
+| `IR_HUB_API_TOKEN` | HTTP API のトークン |
+
+ハブとの通信も HTTP API も暗号化しない。
+ハブとの通信には認証も無いので、信頼できる LAN の中で使う。
+
 ## Usage
+
+```
+api() { curl -sS -H "Authorization: Bearer $IR_HUB_API_TOKEN" "$@"; }
+
+# リモコンのボタンを、ハブの受信モジュールへ向けて押す
+api 'http://127.0.0.1:8793/received?wait=30'
+# {"received":[{"count":67,"hub":"020000abcdef","id":1797523304063,"same_as":[]}]}
+
+# 受けた信号を、リモコン light のボタン on として登録する
+api -X PUT -d '{"received": 1797523304063}' http://127.0.0.1:8793/remotes/light/buttons/on
+
+# 送る
+api -d '{"signal": {"button": {"remote": "light", "button": "on"}}}' http://127.0.0.1:8793/send
+api -d '{"signal": {"nocria": "heat 21.5 auto"}}' http://127.0.0.1:8793/send
+```
+
+同じボタンをもう一度押し、`same_as` に 1 回目の `id` が入れば、ノイズの無い信号を受けている。
+
+### HTTP API
+
+`/healthz` のほかは、`Authorization: Bearer <IR_HUB_API_TOKEN>` が要る。
+誤りは `{"error": "…"}` で返す。
+
+| メソッドとパス | 内容 |
+| --- | --- |
+| `GET /healthz` | 動いていれば 200 |
+| `GET /hubs` | つながっているハブ。温度（℃）、湿度（%）、Wi-Fi の受信の強さ（dBm） |
+| `GET /received?after=0&wait=0` | 受けた信号のうち、`id` が `after` より大きいもの。無ければ `wait` 秒（30 まで）待つ |
+| `GET /remotes` | 登録したリモコンとボタンの名前 |
+| `GET /remotes/{remote}/buttons/{button}` | 登録した信号。`{"durations_us": [3285, 1597, 437]}` |
+| `PUT /remotes/{remote}/buttons/{button}` | 登録する。本文は `{"received": id}` か `{"durations_us": […]}` |
+| `DELETE /remotes/{remote}/buttons/{button}` | 登録を消す |
+| `POST /send` | 信号を送り、送り終えるまで待つ |
+
+- `id` と `at` は UNIX 時刻のミリ秒
+- `/received` に残るのは、新しいほうから 50 件。サーバーを止めると消える
+- 11 個より短い信号と、ハブが自分で送った信号は、`/received` に出ない
+- 名前は 40 文字まで
+
+`POST /send` の本文は `{"hub": "020000abcdef", "signal": …}`。
+つながっているハブが 1 つなら `hub` を省ける。
+
+| `signal` | 送る信号 |
+| --- | --- |
+| `{"button": {"remote": "light", "button": "on"}}` | 登録したボタン |
+| `{"nocria": "heat 21.5 auto"}` | [エアコンの命令](#air-conditioners)。時刻を除いて書く |
+| `{"durations_us": [3285, 1597, 437]}` | マークとスペースの長さ |
+
+| 状態コード | 意味 |
+| --- | --- |
+| 204 | 送り終えた |
+| 404 | 登録されていない |
+| 409 | ハブが 2 つ以上つながっているのに、`hub` が無い |
+| 422 | 本文を読めない |
+| 502 | ハブが送れなかったか、途中で切れた |
+| 503 | ハブがつながっていないか、待っている送信が多すぎる |
+| 504 | ハブから返事が無い |
+
+### Hub protocol
 
 ハブは USB のシリアルとサーバーへの TCP の接続で、1 件を 1 行の ASCII としてやり取りする。
 
-### Server
-
 - ハブが `SERVER` へ TCP でつなぎ、切れたら 5 秒後につなぎ直す
 - つながると、ハブは最初に `hub` の行を送る
-- 通信は暗号化も認証もしないので、信頼できる LAN の中で使う
 
 ### Output
 

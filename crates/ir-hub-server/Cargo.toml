@@ -1,0 +1,25 @@
+[package]
+name = "ir-hub-server"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+# ir-hub-core が使う embassy-sync の排他の仕組みを選ぶ
+critical-section = { version = "1", features = ["std"] }
+ir = { path = "../ir" }
+ir-hub-core = { path = "../ir-hub-core" }
+jiff = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+proptest.workspace = true
+tokio = { version = "1", features = ["test-util"] }
+tower = { version = "0.5", features = ["util"] }

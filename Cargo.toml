@@ -1,7 +1,7 @@
 # PC で動く部分とテスト。ファームウェアはターゲットとプロファイルが違うので、firmware/ に分ける
 [workspace]
 resolver = "2"
-members = ["crates/ir", "crates/ir-hub-core"]
+members = ["crates/ir", "crates/ir-hub-core", "crates/ir-hub-server"]
 exclude = ["firmware"]
 
 [workspace.package]
