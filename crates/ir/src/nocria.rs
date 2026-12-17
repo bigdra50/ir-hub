@@ -355,3 +355,6 @@ impl<const MIN: u8> fmt::Display for Setpoint<MIN> {
         write!(f, "{}.{}", self.half_celsius / 2, self.half_celsius % 2 * 5)
     }
 }
+
+#[cfg(kani)]
+mod proofs;

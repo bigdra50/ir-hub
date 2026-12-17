@@ -1,4 +1,4 @@
-//! 送信の性質 L1〜L4、G1、G2
+//! 送信の性質 L1、L2、L4 と例。L3、G1、G2 は src/sender/proofs.rs で証明する
 use ir_hub_core::*;
 use proptest::prelude::*;
 
@@ -41,34 +41,8 @@ proptest! {
     }
 
     #[test]
-    fn l3_recovers_after_an_invalid_line(garbage in "[^\n]{0,400}", next in durations(N)) {
-        let mut reader = SendReader::new();
-        read(&mut reader, &format!("{garbage}\n"));
-        prop_assert_eq!(read(&mut reader, &line(&next)), vec![Ok(next)]);
-    }
-
-    #[test]
     fn l4_rejects_signals_over_the_capacity(long in durations(5 * N).prop_filter("容量を超える", |d| d.len() > N), next in durations(N)) {
         prop_assert_eq!(read(&mut SendReader::new(), &(line(&long) + &line(&next))), vec![Err(InvalidSend), Ok(next)]);
-    }
-
-    #[test]
-    fn g1_segments_add_up_to_the_durations(d in durations(N)) {
-        let mut joined: Vec<(Level, u32)> = Vec::new();
-        for Segment { level, us } in segments(&d) {
-            prop_assert!((1..=MAX_SEGMENT_US).contains(&us));
-            match joined.last_mut() {
-                Some((last, total)) if *last == level => *total += u32::from(us),
-                _ => joined.push((level, u32::from(us))),
-            }
-        }
-        let expected: Vec<(Level, u32)> = d.iter().enumerate().map(|(i, &us)| (if i % 2 == 0 { Level::Mark } else { Level::Space }, u32::from(us))).collect();
-        prop_assert_eq!(joined, expected);
-    }
-
-    #[test]
-    fn g2_at_most_two_segments_each(d in durations(N)) {
-        prop_assert!(segments(&d).count() <= 2 * d.len());
     }
 }
 
@@ -80,6 +54,7 @@ fn examples() {
     for text in ["\n", "send\n", "send \n", "send 0\n", "send 3285 1597\n", "send 3285  1597 437\n", "send 3285 1597 437 \n", "send 65535\n", "send 99999999999999999999\n", "stop\n"] {
         assert_eq!(read(text), vec![Err(InvalidSend)], "{text}");
     }
+    assert_eq!(read("stop\nsend 437\n"), vec![Err(InvalidSend), Ok(vec![437])]);
     let long = [Segment { level: Level::Mark, us: 400 }, Segment { level: Level::Space, us: 32_767 }, Segment { level: Level::Space, us: 7_233 }, Segment { level: Level::Mark, us: 400 }];
     assert_eq!(segments(&[400, 40_000, 400]).collect::<Vec<_>>(), long);
 }

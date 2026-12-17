@@ -15,3 +15,6 @@ embassy-sync = "0.9"
 critical-section = { version = "1", features = ["std"] }
 ir = { path = "../ir" }
 proptest.workspace = true
+
+[lints]
+workspace = true

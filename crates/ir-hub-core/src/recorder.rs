@@ -25,7 +25,7 @@ pub enum Recording<'a> {
 }
 
 /// since_us はいまのレベルになった時刻
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
     /// 信号の始まりを待っている
     Idle,
@@ -102,3 +102,6 @@ impl<const N: usize> Default for Recorder<N> {
         Recorder::new()
     }
 }
+
+#[cfg(kani)]
+mod proofs;

@@ -1,4 +1,5 @@
-//! 富士通 nocria の信号の性質 N1〜N7。例は、リモコン AR-RLD1J の信号を記録したもの
+//! 富士通 nocria の信号の性質 N1、N4〜N7。N2 と N3 は src/nocria/proofs.rs で証明する。
+//! 例は、リモコン AR-RLD1J の信号を記録したもの
 use ir::nocria::*;
 use proptest::prelude::*;
 
@@ -131,20 +132,6 @@ proptest! {
         let command = Command::Run(run).to_string();
         prop_assert_eq!(command.rsplit_once(' ').unwrap().0, operation);
         prop_assert!(command.parse::<Operation>().is_err());
-    }
-
-    /// N2 運転の信号は 33 バイトで、7 バイト目からの和は 256 の倍数
-    #[test]
-    fn n2_checksum(run in any_run()) {
-        let frame = Command::Run(run).frame();
-        prop_assert_eq!(frame.as_bytes().len(), 33);
-        prop_assert_eq!(frame.as_bytes()[7..].iter().map(|&b| u32::from(b)).sum::<u32>() % 256, 0);
-    }
-
-    /// N3 違う運転は、違う信号になる
-    #[test]
-    fn n3_injective(a in any_run(), b in any_run()) {
-        prop_assert_eq!(a == b, Command::Run(a).frame() == Command::Run(b).frame());
     }
 
     /// N4 信号を読むと、元のバイト列に戻る

@@ -31,3 +31,6 @@ fn scale(span: u32, raw: [u8; 2]) -> i32 {
 fn crc8(bytes: [u8; 2]) -> u8 {
     bytes.iter().fold(0xFF, |crc, byte| (0..8).fold(crc ^ byte, |crc, _| if crc & 0x80 == 0 { crc << 1 } else { (crc << 1) ^ 0x31 }))
 }
+
+#[cfg(kani)]
+mod proofs;

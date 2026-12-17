@@ -114,3 +114,6 @@ pub fn segments(durations_us: &[u16]) -> impl Iterator<Item = Segment> + '_ {
         [first, us - first].into_iter().filter(|&us| us > 0).map(move |us| Segment { level, us })
     })
 }
+
+#[cfg(kani)]
+mod proofs;
