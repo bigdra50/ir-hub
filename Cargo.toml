@@ -1,0 +1,15 @@
+# PC で動く部分とテスト。ファームウェアはターゲットとプロファイルが違うので、firmware/ に分ける
+[workspace]
+resolver = "2"
+members = ["crates/ir"]
+exclude = ["firmware"]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+repository = "https://github.com/bigdra50/ir-hub"
+publish = false
+
+[workspace.dependencies]
+proptest = "1"
