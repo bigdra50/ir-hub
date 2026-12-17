@@ -1,0 +1,7 @@
+[build]
+target = "riscv32imc-unknown-none-elf"
+# esp-backtrace が呼び出し履歴をたどるのに要る
+rustflags = ["-C", "force-frame-pointers"]
+
+[target.riscv32imc-unknown-none-elf]
+runner = "espflash flash --monitor --chip esp32c3"
